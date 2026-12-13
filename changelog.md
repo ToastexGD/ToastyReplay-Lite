@@ -1,3 +1,9 @@
+# v1.0.13
+- port 2.2091 support
+- fix numberous formatting issues in the codebase
+- fix an windows bug which caused 2.2091 TPS bypass to crash the game
+- fixed the button in the pause layer to just not appear sometimes???
+
 # v1.0.12
 - add an ignore level checks setting so a macro can play in a copy of the level it was recorded on
 - bring back the frame fixes setting on windows, off by default, still always on for android and ios
