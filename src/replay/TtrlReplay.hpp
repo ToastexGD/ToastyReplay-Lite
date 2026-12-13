@@ -65,7 +65,7 @@ namespace toasty::replay {
     struct Replay {
         TpsRate tps;
         PlayMode mode = PlayMode::Normal;
-        uint32_t gameVersion = 22081;
+        uint32_t gameVersion = GEODE_COMP_GD_VERSION;
         uint64_t levelId = 0;
         uint64_t levelRevision = 0;
         uint64_t levelFingerprint = 0;

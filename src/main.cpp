@@ -67,22 +67,28 @@ class $modify(ToastyPause, PauseLayer) {
     void customSetup() {
         PauseLayer::customSetup();
 
-        auto menu = this->getChildByID("left-button-menu");
-        if (!menu)
-            return;
-
-        // toasty menu button
         CCNode* spr = CCSprite::create("MenuIcon.png"_spr);
         if (!spr)
             spr = ButtonSprite::create("TR", "goldFont.fnt", "GJ_button_04.png", .8f);
 
-        spr->setScale(34.5f / std::max(spr->getContentWidth(), spr->getContentHeight()));
+        spr->setScale(28.f / std::max(spr->getContentWidth(), spr->getContentHeight()));
 
         auto btn =
             CCMenuItemSpriteExtra::create(spr, this, menu_selector(ToastyPause::onToastyMenu));
         btn->setID("menu-button"_spr);
+
+        if (auto menu = this->getChildByIDRecursive("right-button-menu")) {
+            menu->addChild(btn);
+            menu->updateLayout();
+            return;
+        }
+
+        auto winSize = CCDirector::get()->getWinSize();
+        auto menu = CCMenu::create();
+        menu->setID("pause-menu"_spr);
+        menu->setPosition({winSize.width - 36.f, winSize.height / 2.f});
         menu->addChild(btn);
-        menu->updateLayout();
+        this->addChild(menu, 10);
     }
 
     void onToastyMenu(CCObject* sender) {

@@ -8,7 +8,8 @@
 #include <Geode/ui/Scrollbar.hpp>
 #include <Geode/ui/SliderNode.hpp>
 #include <Geode/ui/TextArea.hpp>
-#include <filesystem>
+#include <asp/fs.hpp>
+#include <asp/time/SystemTime.hpp>
 #include <optional>
 #include <vector>
 
@@ -53,7 +54,7 @@ class ToastyMenu : public geode::Popup {
     float m_macroInfoLeft = 0.f;
     float m_macroInfoRight = 0.f;
     float m_macroInfoRightWide = 0.f;
-    std::optional<std::filesystem::file_time_type> m_macroDirTime;
+    std::optional<asp::SystemTime> m_macroDirTime;
     geode::TextInput* m_seedInput = nullptr;
     geode::TextInput* m_speedInput = nullptr;
     CCMenuItemToggler* m_speedToggle = nullptr;
@@ -126,7 +127,7 @@ class ToastyMenu : public geode::Popup {
     void ccTouchEnded(cocos2d::CCTouch* touch, cocos2d::CCEvent* event) override;
 
   public:
-    static void finishAddMacroFile(std::optional<std::filesystem::path> picked);
+    static void finishAddMacroFile(std::optional<asp::fs::Path> picked);
     static ToastyMenu* create();
     static bool isOpen();
     static bool handleKey(cocos2d::enumKeyCodes key, bool down, bool repeat);

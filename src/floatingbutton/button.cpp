@@ -1,5 +1,5 @@
 #include <Geode/Geode.hpp>
-#include <fryy_55.amber/include/classes/DraggableButton.hpp>
+#include <fryy_55.amber/classes/DraggableButton.hpp>
 #include <Geode/modify/MenuLayer.hpp>
 #include <Geode/binding/GJBaseGameLayer.hpp>
 #include <Geode/ui/SceneEvent.hpp>

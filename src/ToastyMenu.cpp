@@ -71,7 +71,7 @@ static constexpr float SCALE_MIN = .7f;
 static constexpr float SCALE_MAX = 1.1f;
 
 static void
-moveCloseTopRight(CCMenuItemSpriteExtra* closeBtn, CCNode* mainLayer, CCSize const& size) {
+moveCloseTopRight(CCNode* closeBtn, CCNode* mainLayer, CCSize const& size) {
     closeBtn->setPosition(closeBtn->getParent()->convertToNodeSpace(
         mainLayer->convertToWorldSpace({size.width - 8.f, size.height - 8.f})));
 }
@@ -231,12 +231,12 @@ static std::string speedText(double speed) {
     return value;
 }
 
-static std::optional<std::filesystem::file_time_type> macroDirectoryTime() {
-    auto time = asp::fs::lastWriteTime(toasty::replay::ttrl::defaultReplayDirectory());
-    if (time.isErr()) {
+static std::optional<asp::SystemTime> macroDirectoryTime() {
+    auto meta = asp::fs::metadata(toasty::replay::ttrl::defaultReplayDirectory());
+    if (meta.isErr()) {
         return std::nullopt;
     }
-    return time.unwrap();
+    return meta.unwrap().modifiedAt;
 }
 
 static std::string durationText(double seconds) {
@@ -739,6 +739,7 @@ geode::NineSlice* ToastyMenu::addPanel(CCNode* page, CCPoint center, CCSize size
 
 ScrollLayer* ToastyMenu::addScroll(CCNode* page, int tab, CCPoint pos, CCSize size) {
     auto scroll = ScrollLayer::create(size);
+    scroll->setAnchorPoint({0.f, 0.f});
     scroll->setPosition(pos);
     scroll->enableScrollWheel(true);
     scroll->m_contentLayer->setLayout(ColumnLayout::create()
@@ -1659,7 +1660,7 @@ void ToastyMenu::onSelectMacro(CCObject* sender) {
     this->updateMacroInfo();
 }
 
-void ToastyMenu::finishAddMacroFile(std::optional<std::filesystem::path> picked) {
+void ToastyMenu::finishAddMacroFile(std::optional<asp::fs::Path> picked) {
     if (!picked) {
         return;
     }

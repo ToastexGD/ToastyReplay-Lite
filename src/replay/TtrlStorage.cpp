@@ -118,43 +118,44 @@ namespace toasty::replay::ttrl {
         return buf.str();
     }
 
-    static Result<void, StorageFailure> ensureDirectory(asp::fs::path const& directory) {
-        auto statusRes = asp::fs::status(directory);
+    static Result<void, StorageFailure> ensureDirectory(asp::fs::Path const& directory) {
+        auto statusRes = asp::fs::symlinkMetadata(directory);
         if (statusRes.isOk()) {
-            if (statusRes.unwrap().isDirectory())
+            if (statusRes.unwrap().isDir())
                 return Ok();
             return failure(StorageError::DirectoryUnavailable);
         }
 
         auto statusError = statusRes.unwrapErr();
-        if (statusError.getCode() != std::errc::no_such_file_or_directory) {
-            return failure(StorageError::DirectoryUnavailable, statusError.message());
+        if (statusError.kind() != asp::fs::ErrorKind::NotFound) {
+            return failure(StorageError::DirectoryUnavailable, statusError.toString());
         }
 
         auto createRes = asp::fs::createDirAll(directory);
         if (createRes.isErr()) {
-            return failure(StorageError::DirectoryUnavailable, createRes.unwrapErr().message());
+            return failure(StorageError::DirectoryUnavailable, createRes.unwrapErr().toString());
         }
         return Ok();
     }
 
-    static Result<asp::fs::path, StorageFailure> availablePath(asp::fs::path const& directory,
+    static Result<asp::fs::Path, StorageFailure> availablePath(asp::fs::Path const& directory,
                                                                ZStringView name) {
         for (size_t index = 0; index < MaximumNameAttempts; ++index) {
             auto path = directory / replayFileName(name, index);
-            auto statusRes = asp::fs::status(path);
+            auto statusRes = asp::fs::symlinkMetadata(path);
             if (statusRes.isErr()) {
-                if (statusRes.unwrapErr().getCode() == std::errc::no_such_file_or_directory) {
+                if (statusRes.unwrapErr().kind() == asp::fs::ErrorKind::NotFound) {
                     return Ok(path);
                 }
-                return failure(StorageError::DirectoryUnavailable, statusRes.unwrapErr().message());
+                return failure(StorageError::DirectoryUnavailable, statusRes.unwrapErr().toString());
             }
         }
         return failure(StorageError::TooManyFiles);
     }
 
-    static std::string pathFileName(asp::fs::path const& path) {
-        return utils::string::pathToString(path.filename());
+    static std::string pathFileName(asp::fs::Path const& path) {
+        auto name = path.filename();
+        return name ? name->string() : std::string();
     }
 
     static bool validReplayFileName(ZStringView fileName) {
@@ -166,10 +167,10 @@ namespace toasty::replay::ttrl {
         return replayLoadFileName(fileName) == std::string(view);
     }
 
-    Storage::Storage(asp::fs::path directory)
+    Storage::Storage(asp::fs::Path directory)
         : m_directory(std::move(directory)) {}
 
-    asp::fs::path const& Storage::directory() const {
+    asp::fs::Path const& Storage::directory() const {
         return m_directory;
     }
 
@@ -190,16 +191,16 @@ namespace toasty::replay::ttrl {
         return Ok(pathFileName(target));
     }
 
-    SaveResult Storage::importFile(asp::fs::path const& source) const {
+    SaveResult Storage::importFile(asp::fs::Path const& source) const {
         GEODE_UNWRAP(ensureDirectory(m_directory));
 
-        auto statusRes = asp::fs::status(source);
+        auto statusRes = asp::fs::symlinkMetadata(source);
         if (statusRes.isErr()) {
             auto err = statusRes.unwrapErr();
-            if (err.getCode() == std::errc::no_such_file_or_directory) {
+            if (err.kind() == asp::fs::ErrorKind::NotFound) {
                 return failure(StorageError::FileNotFound);
             }
-            return failure(StorageError::ReadFailed, err.message());
+            return failure(StorageError::ReadFailed, err.toString());
         }
 
         auto status = statusRes.unwrap();
@@ -235,13 +236,13 @@ namespace toasty::replay::ttrl {
         GEODE_UNWRAP(ensureDirectory(m_directory));
 
         auto path = m_directory / replayLoadFileName(fileName);
-        auto statusRes = asp::fs::status(path);
+        auto statusRes = asp::fs::symlinkMetadata(path);
         if (statusRes.isErr()) {
             auto err = statusRes.unwrapErr();
-            if (err.getCode() == std::errc::no_such_file_or_directory) {
+            if (err.kind() == asp::fs::ErrorKind::NotFound) {
                 return failure(StorageError::FileNotFound);
             }
-            return failure(StorageError::ReadFailed, err.message());
+            return failure(StorageError::ReadFailed, err.toString());
         }
 
         auto status = statusRes.unwrap();
@@ -273,13 +274,13 @@ namespace toasty::replay::ttrl {
         GEODE_UNWRAP(ensureDirectory(m_directory));
 
         auto path = m_directory / std::string(fileName.view());
-        auto statusRes = asp::fs::status(path);
+        auto statusRes = asp::fs::symlinkMetadata(path);
         if (statusRes.isErr()) {
             auto err = statusRes.unwrapErr();
-            if (err.getCode() == std::errc::no_such_file_or_directory) {
+            if (err.kind() == asp::fs::ErrorKind::NotFound) {
                 return failure(StorageError::FileNotFound);
             }
-            return failure(StorageError::DeleteFailed, err.message());
+            return failure(StorageError::DeleteFailed, err.toString());
         }
 
         auto status = statusRes.unwrap();
@@ -289,7 +290,7 @@ namespace toasty::replay::ttrl {
 
         auto removeRes = asp::fs::remove(path);
         if (removeRes.isErr()) {
-            return failure(StorageError::DeleteFailed, removeRes.unwrapErr().message());
+            return failure(StorageError::DeleteFailed, removeRes.unwrapErr().toString());
         }
         return Ok();
     }
@@ -301,13 +302,13 @@ namespace toasty::replay::ttrl {
         GEODE_UNWRAP(ensureDirectory(m_directory));
 
         auto source = m_directory / std::string(fileName.view());
-        auto sourceStatus = asp::fs::status(source);
+        auto sourceStatus = asp::fs::symlinkMetadata(source);
         if (sourceStatus.isErr()) {
             auto err = sourceStatus.unwrapErr();
-            if (err.getCode() == std::errc::no_such_file_or_directory) {
+            if (err.kind() == asp::fs::ErrorKind::NotFound) {
                 return failure(StorageError::FileNotFound);
             }
-            return failure(StorageError::RenameFailed, err.message());
+            return failure(StorageError::RenameFailed, err.toString());
         }
         auto status = sourceStatus.unwrap();
         if (status.isSymlink() || !status.isFile()) {
@@ -320,17 +321,17 @@ namespace toasty::replay::ttrl {
         }
 
         auto target = m_directory / targetName;
-        auto targetStatus = asp::fs::status(target);
+        auto targetStatus = asp::fs::symlinkMetadata(target);
         if (targetStatus.isOk()) {
             return failure(StorageError::NameTaken);
         }
-        if (targetStatus.unwrapErr().getCode() != std::errc::no_such_file_or_directory) {
-            return failure(StorageError::RenameFailed, targetStatus.unwrapErr().message());
+        if (targetStatus.unwrapErr().kind() != asp::fs::ErrorKind::NotFound) {
+            return failure(StorageError::RenameFailed, targetStatus.unwrapErr().toString());
         }
 
         auto renameResult = asp::fs::rename(source, target);
         if (renameResult.isErr()) {
-            return failure(StorageError::RenameFailed, renameResult.unwrapErr().message());
+            return failure(StorageError::RenameFailed, renameResult.unwrapErr().toString());
         }
         return Ok(std::move(targetName));
     }
@@ -338,25 +339,26 @@ namespace toasty::replay::ttrl {
     ListResult Storage::list() const {
         GEODE_UNWRAP(ensureDirectory(m_directory));
 
-        auto dirRes = asp::fs::iterdir(m_directory);
+        auto dirRes = asp::fs::iterDir(m_directory);
         if (dirRes.isErr()) {
-            return failure(StorageError::DirectoryUnavailable, dirRes.unwrapErr().message());
+            return failure(StorageError::DirectoryUnavailable, dirRes.unwrapErr().toString());
         }
 
-        std::vector<std::pair<std::filesystem::file_time_type, std::string>> files;
-        for (auto const& entry : asp::iter::consume(dirRes.unwrap())) {
-            auto const& path = entry.path();
-            auto isFileRes = asp::fs::isFile(path);
-            if (isFileRes.isOk() && isFileRes.unwrap()) {
+        std::vector<std::pair<asp::SystemTime, std::string>> files;
+        for (auto entryRes : dirRes.unwrap()) {
+            if (entryRes.isErr()) {
+                continue;
+            }
+            auto const& path = entryRes.unwrap().path;
+            if (entryRes.unwrap().isFile()) {
                 auto name = pathFileName(path);
                 if (endsWithTtrl(name)) {
                     if (files.size() == MaximumReplayFiles) {
                         return failure(StorageError::TooManyFiles);
                     }
-                    auto writeTime = asp::fs::lastWriteTime(path);
-                    files.emplace_back(writeTime.isOk() ? writeTime.unwrap()
-                                                        : std::filesystem::file_time_type::min(),
-                                       std::move(name));
+                    auto meta = asp::fs::metadata(path);
+                    auto writeTime = meta.isOk() ? meta.unwrap().modifiedAt : std::nullopt;
+                    files.emplace_back(writeTime.value_or(asp::SystemTime::fromUnix(0)), std::move(name));
                 }
             }
         }

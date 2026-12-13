@@ -38,7 +38,7 @@ namespace {
     std::string s_error;
 
 #if defined(GEODE_IS_IOS)
-    constexpr uintptr_t PatchlessExpectedStorage = 0x8b2000;
+    constexpr uintptr_t PatchlessExpectedStorage = 0xa3b800;
 #endif
 
     struct Pattern {
@@ -131,20 +131,20 @@ namespace {
         static constexpr std::array<int16_t, 27> signature = {
             0xff, 0x90, -1,   -1,   -1, -1, 0xf3, 0x0f, 0x10, -1,   -1,   -1,   -1,  -1,
             0xf3, 0x44, 0x0f, 0x10, -1, -1, -1,   -1,   0x00, 0xf3, 0x41, 0x0f, 0x5d};
-        address = findPattern(region.first, region.second, {signature, 6});
+        address = findPattern(region.first, region.second, {signature, 23});
         if (!address)
-            return Err("Windows 2.2081 tick signature was not found");
+            return Err("Windows 2.2091 tick signature was not found");
         bytes = {0x48, 0xb8};
         append64(bytes, reinterpret_cast<uintptr_t>(s_expectedTarget));
-        bytes.insert(bytes.end(), {0x44, 0x8b, 0x18});
-        appendRelativeJump(bytes, address, address + 0x43);
-        bytes.insert(bytes.end(), 4, 0x90);
+        bytes.insert(bytes.end(), {0x8b, 0x38});
+        appendRelativeJump(bytes, address, address + 0x31);
+        bytes.insert(bytes.end(), 7, 0x90);
 #elif defined(GEODE_IS_ANDROID64)
         static constexpr std::array<int16_t, 12> signature = {
-            0xab, 0x19, 0x60, 0x1e, 0x0a, 0x10, 0x62, 0x1e, 0x6a, 0x09, 0x6a, 0x1e};
-        address = findPattern(region.first, region.second, {signature, 0});
+            0x00, 0x10, 0x6e, 0x1e, -1, 0x19, 0x60, 0x1e, -1, 0x10, 0x62, 0x1e};
+        address = findPattern(region.first, region.second, {signature, 4});
         if (!address)
-            return Err("Android 64-bit 2.2081 tick signature was not found");
+            return Err("Android 64-bit 2.2091 tick signature was not found");
         appendArm64Address(bytes, reinterpret_cast<uintptr_t>(s_expectedTarget), 9);
         append32(bytes, 0xb9400120);
         append32(bytes, arm64Branch(address + bytes.size(), address + 0x24));
@@ -153,7 +153,7 @@ namespace {
             0xee, -1, -1, -1, 0xee, -1, -1, 0xf7, 0xee, -1, 0x7b, 0x17, 0xee, 0x90, 0x0a};
         address = findPattern(region.first, region.second, {signature, 7});
         if (!address)
-            return Err("Android 32-bit 2.2081 tick signature was not found");
+            return Err("Android 32-bit 2.2091 tick signature was not found");
         auto target = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(s_expectedTarget));
         appendThumbMove(bytes, 0xf240, 1, static_cast<uint16_t>(target));
         appendThumbMove(bytes, 0xf2c0, 1, static_cast<uint16_t>(target >> 16));
@@ -163,7 +163,7 @@ namespace {
             0x01, 0x10, 0x2e, 0x1e, 0x00, 0x20, 0x21, 0x1e, 0x20, 0xac, 0x20, 0x1e};
         address = findPattern(region.first, region.second, {signature, 0});
         if (!address)
-            return Err("Apple ARM 2.2081 tick signature was not found");
+            return Err("Apple ARM 2.2091 tick signature was not found");
         appendArm64Address(bytes, reinterpret_cast<uintptr_t>(s_expectedTarget), 9);
         append32(bytes, 0xbd400120);
         while (bytes.size() < 40)
@@ -193,10 +193,10 @@ namespace toasty::tps::patch {
 
 #if defined(GEODE_IS_IOS)
         if (Loader::get()->isPatchless()) {
-            static_assert(GEODE_COMP_GD_VERSION == 22081,
-                          "Patchless iOS TPS bypass requires Geometry Dash 2.2081");
-            GEODE_MOD_STATIC_PATCH(0x1fe724,
-                                   {0xa9, 0x35, 0x00, 0x90, 0x20, 0x01, 0x40, 0xbd, 0x1f, 0x20,
+            static_assert(GEODE_COMP_GD_VERSION == 22091,
+                          "Patchless iOS TPS bypass requires Geometry Dash 2.2091");
+            GEODE_MOD_STATIC_PATCH(0x29a854,
+                                   {0x09, 0x3d, 0x00, 0xb0, 0x20, 0x01, 0x48, 0xbd, 0x1f, 0x20,
                                     0x03, 0xd5, 0x1f, 0x20, 0x03, 0xd5, 0x1f, 0x20, 0x03, 0xd5,
                                     0x1f, 0x20, 0x03, 0xd5, 0x1f, 0x20, 0x03, 0xd5, 0x1f, 0x20,
                                     0x03, 0xd5, 0x1f, 0x20, 0x03, 0xd5, 0x1f, 0x20, 0x03, 0xd5});
