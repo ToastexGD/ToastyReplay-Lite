@@ -69,4 +69,4 @@ namespace toasty::timing::encoding {
         bytes.push_back(static_cast<uint8_t>(second));
         bytes.push_back(static_cast<uint8_t>(second >> 8));
     }
-} // namespace toasty::timing::encoding
+}

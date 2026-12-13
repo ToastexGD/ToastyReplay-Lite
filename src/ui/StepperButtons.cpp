@@ -45,7 +45,7 @@ namespace toasty::ui {
         }
 
     }
-} // namespace toasty::ui
+}
 
 class $modify(StepperPauseLayer, PauseLayer) {
     void onResume(CCObject* sender) {

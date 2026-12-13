@@ -78,4 +78,4 @@ namespace toasty::replay {
 
         bool operator==(Replay const&) const = default;
     };
-} // namespace toasty::replay
+}

@@ -12,16 +12,14 @@
 
 using namespace geode::prelude;
 
-namespace {
-    constexpr float IconSize = 22.f;
+static constexpr float IconSize = 22.f;
 
-    bool watermarkVisible() {
-        if (!Mod::get()->getSettingValue<bool>("watermark")) {
-            return false;
-        }
-        return ToastyMenu::isOpen() || toasty::engine::recording() || toasty::engine::playing();
+static bool watermarkVisible() {
+    if (!Mod::get()->getSettingValue<bool>("watermark")) {
+        return false;
     }
-} // namespace
+    return ToastyMenu::isOpen() || toasty::engine::recording() || toasty::engine::playing();
+}
 
 namespace toasty::ui {
     void refreshWatermark() {
@@ -33,7 +31,7 @@ namespace toasty::ui {
             node->setVisible(watermarkVisible());
         }
     }
-} // namespace toasty::ui
+}
 
 class $modify(WatermarkPlayLayer, PlayLayer) {
     bool init(GJGameLevel* level, bool dontCreateObjects) {

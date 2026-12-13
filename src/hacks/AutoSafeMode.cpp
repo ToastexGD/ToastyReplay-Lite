@@ -6,16 +6,14 @@ static std::unordered_set<std::string> s_cheats = {};
 
 bool hasBeenReplaying;
 
-namespace {
-    bool isUnsafe() {
-        if ((!s_cheats.empty() || hasBeenReplaying) && Mod::get()->getSavedValue<bool>("auto-safe-mode", true)) {
-            return true;
-        } else {
-            return false;
-        }
-        
+static bool isUnsafe() {
+    if ((!s_cheats.empty() || hasBeenReplaying) && Mod::get()->getSavedValue<bool>("auto-safe-mode", true)) {
+        return true;
+    } else {
+        return false;
     }
-} // namespace
+    
+}
 
 class $modify(AutoSafeModePlayLayer, PlayLayer) {
     bool init(GJGameLevel* level, bool dontCreateObjects) {

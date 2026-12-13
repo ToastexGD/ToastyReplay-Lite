@@ -9,4 +9,4 @@ namespace toasty::seed {
     uint64_t value();
     void setValue(uint64_t value);
     void apply(GJBaseGameLayer* layer, uint64_t value);
-} // namespace toasty::seed
+}

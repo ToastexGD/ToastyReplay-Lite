@@ -47,4 +47,4 @@ namespace toasty::timing {
       private:
         double m_remainder = 0.0;
     };
-} // namespace toasty::timing
+}

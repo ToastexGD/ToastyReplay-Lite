@@ -23,182 +23,180 @@
 using namespace geode::prelude;
 
 namespace toasty::engine {
-    namespace {
-        std::string s_selectedReplay;
+    static std::string s_selectedReplay;
 
-        void resetAttempt(Session& session) {
-            auto seeking = session.mode == Mode::Play;
-            session.tick = seeking ? session.playbackSeekTick : 0;
-            session.nextInput = seeking ? session.playbackSeekInput : 0;
-            session.nextFix = seeking ? session.playbackSeekFix : 0;
-            if (seeking) {
-                session.heldInputs = session.playbackSeekHeld;
-                session.pendingHeld = true;
-            } else {
-                session.heldInputs.fill(false);
-            }
-            session.playbackHold = session.playbackHoldArm;
-            if (session.mode != Mode::Play) {
-                session.recording.inputs.clear();
-                session.recording.frameFixes.clear();
-                session.frameFixLimit = false;
+    static void resetAttempt(Session& session) {
+        auto seeking = session.mode == Mode::Play;
+        session.tick = seeking ? session.playbackSeekTick : 0;
+        session.nextInput = seeking ? session.playbackSeekInput : 0;
+        session.nextFix = seeking ? session.playbackSeekFix : 0;
+        if (seeking) {
+            session.heldInputs = session.playbackSeekHeld;
+            session.pendingHeld = true;
+        } else {
+            session.heldInputs.fill(false);
+        }
+        session.playbackHold = session.playbackHoldArm;
+        if (session.mode != Mode::Play) {
+            session.recording.inputs.clear();
+            session.recording.frameFixes.clear();
+            session.frameFixLimit = false;
+        }
+    }
+    
+    static bool controlsFlipped(Session const& session) {
+        if (session.platformer) {
+            return false;
+        }
+        auto manager = GameManager::get();
+        return manager && manager->getGameVariable("0010");
+    }
+
+    static Replay finishRecording(Session& session) {
+        auto replay = std::move(session.recording);
+        replay.tps = {static_cast<uint64_t>(session.recordingRate), 1};
+        replay.mode = session.platformer ? replay::PlayMode::Platformer : replay::PlayMode::Normal;
+        replay.levelId = session.levelId;
+        replay.levelRevision = session.levelRevision;
+        replay.levelFingerprint = replay::ttrl::fingerprintLevelData(session.levelData);
+        replay.controlFlip = controlsFlipped(session);
+        replay.tickCount = std::max<uint64_t>(session.tick + (session.processingTick ? 1 : 0), 1);
+        if (!replay.inputs.empty()) {
+            replay.tickCount = std::max(replay.tickCount, replay.inputs.back().beforeTick + 1);
+        }
+        if (!replay.frameFixes.empty()) {
+            replay.tickCount =
+                std::max(replay.tickCount, replay.frameFixes.back().afterTick + 1);
+        }
+        session.recording = {};
+        session.mode = Mode::Off;
+        toasty::ui::refreshWatermark();
+        toasty::ui::refreshFloatingButton();
+        return replay;
+    }
+
+    static void restorePlayback(Session& session, PlayLayer* layer) {
+        session.mode = Mode::Off;
+        if (layer) {
+            for (size_t index = 0; index < session.heldInputs.size(); ++index) {
+                if (!session.heldInputs[index]) {
+                    continue;
+                }
+                auto button = static_cast<int>(index % 3) + 1;
+                auto isPlayer1 = index < 3;
+                layer->handleButton(false, button, isPlayer1);
             }
         }
-        
-        bool controlsFlipped(Session const& session) {
-            if (session.platformer) {
+        session.playback.reset();
+        session.nextInput = 0;
+        session.nextFix = 0;
+        session.tick = 0;
+        session.heldInputs.fill(false);
+        if (session.tpsOverride) {
+            toasty::tps::endReplayOverride();
+            session.tpsOverride = false;
+        }
+        toasty::compat::endSession();
+        toasty::ui::refreshWatermark();
+        toasty::ui::refreshFloatingButton();
+        if (layer && session.changedTestMode) {
+            layer->m_isTestMode = session.previousTestMode;
+        }
+        session.changedTestMode = false;
+    }
+
+    static EndLevelLayer* endScreenOf(PlayLayer* layer) {
+        if (auto found = layer->getChildByType<EndLevelLayer>(0)) {
+            return found;
+        }
+        if (auto scene = CCDirector::sharedDirector()->getRunningScene()) {
+            return scene->getChildByType<EndLevelLayer>(0);
+        }
+        return nullptr;
+    }
+
+    static std::optional<float> startPosOf(PlayLayer* layer) {
+        if (auto object = layer->m_startPosObject) {
+            return object->getPositionX();
+        }
+        return std::nullopt;
+    }
+
+    static bool alignPlayback(Session& session, Replay const& replay, float currentStart) {
+        auto recordedStart = replay.startPos.value_or(0.f);
+        session.playbackHoldArm.reset();
+        session.playbackSeekTick = 0;
+        session.playbackSeekInput = 0;
+        session.playbackSeekFix = 0;
+        session.playbackSeekHeld = {};
+        session.playbackAlignedStart = currentStart;
+
+        if (currentStart > recordedStart + 1.f) {
+            auto fix = std::find_if(replay.frameFixes.begin(),
+                                    replay.frameFixes.end(),
+                                    [&](replay::FrameFix const& value) {
+                                        return value.player == replay::InputPlayer::Player1 &&
+                                               value.x >= currentStart;
+                                    });
+            if (fix == replay.frameFixes.end()) {
                 return false;
             }
-            auto manager = GameManager::get();
-            return manager && manager->getGameVariable("0010");
+            session.playbackSeekTick = fix->afterTick;
+            session.playbackSeekFix =
+                static_cast<size_t>(std::distance(replay.frameFixes.begin(), fix));
+            session.playbackSeekInput = static_cast<size_t>(std::distance(
+                replay.inputs.begin(),
+                std::lower_bound(replay.inputs.begin(),
+                                 replay.inputs.end(),
+                                 session.playbackSeekTick,
+                                 [](replay::InputEvent const& input, uint64_t tick) {
+                                     return input.beforeTick < tick;
+                                 })));
+            for (size_t index = 0; index < session.playbackSeekInput; ++index) {
+                auto const& input = replay.inputs[index];
+                auto offset = input.player == replay::InputPlayer::Player2 ? 3u : 0u;
+                session.playbackSeekHeld[offset + static_cast<size_t>(input.button) - 1] =
+                    input.pressed;
+            }
+        } else if (currentStart < recordedStart - 1.f) {
+            session.playbackHoldArm = recordedStart;
         }
+        return true;
+    }
 
-        Replay finishRecording(Session& session) {
-            auto replay = std::move(session.recording);
-            replay.tps = {static_cast<uint64_t>(session.recordingRate), 1};
-            replay.mode = session.platformer ? replay::PlayMode::Platformer : replay::PlayMode::Normal;
-            replay.levelId = session.levelId;
-            replay.levelRevision = session.levelRevision;
-            replay.levelFingerprint = replay::ttrl::fingerprintLevelData(session.levelData);
-            replay.controlFlip = controlsFlipped(session);
-            replay.tickCount = std::max<uint64_t>(session.tick + (session.processingTick ? 1 : 0), 1);
-            if (!replay.inputs.empty()) {
-                replay.tickCount = std::max(replay.tickCount, replay.inputs.back().beforeTick + 1);
-            }
-            if (!replay.frameFixes.empty()) {
-                replay.tickCount =
-                    std::max(replay.tickCount, replay.frameFixes.back().afterTick + 1);
-            }
-            session.recording = {};
-            session.mode = Mode::Off;
-            toasty::ui::refreshWatermark();
-            toasty::ui::refreshFloatingButton();
-            return replay;
+    static bool ignoreLevelChecks() {
+        return Mod::get()->getSettingValue<bool>("ignore-level-checks");
+    }
+
+    static std::optional<std::string> validateReplay(Session const& session, Replay& replay) {
+        if (replay.mode == replay::PlayMode::Platformer && !session.platformer) {
+            return "The replay is for platformer mode";
         }
-
-        void restorePlayback(Session& session, PlayLayer* layer) {
-            session.mode = Mode::Off;
-            if (layer) {
-                for (size_t index = 0; index < session.heldInputs.size(); ++index) {
-                    if (!session.heldInputs[index]) {
-                        continue;
-                    }
-                    auto button = static_cast<int>(index % 3) + 1;
-                    auto isPlayer1 = index < 3;
-                    layer->handleButton(false, button, isPlayer1);
-                }
-            }
-            session.playback.reset();
-            session.nextInput = 0;
-            session.nextFix = 0;
-            session.tick = 0;
-            session.heldInputs.fill(false);
-            if (session.tpsOverride) {
-                toasty::tps::endReplayOverride();
-                session.tpsOverride = false;
-            }
-            toasty::compat::endSession();
-            toasty::ui::refreshWatermark();
-            toasty::ui::refreshFloatingButton();
-            if (layer && session.changedTestMode) {
-                layer->m_isTestMode = session.previousTestMode;
-            }
-            session.changedTestMode = false;
+        if (replay.mode == replay::PlayMode::Normal && session.platformer) {
+            return "The replay is for normal mode";
         }
-
-        EndLevelLayer* endScreenOf(PlayLayer* layer) {
-            if (auto found = layer->getChildByType<EndLevelLayer>(0)) {
-                return found;
+        if (!ignoreLevelChecks()) {
+            if (replay.levelId != 0 && session.levelId != 0 &&
+                replay.levelId != session.levelId) {
+                return "The replay is for a different level";
             }
-            if (auto scene = CCDirector::sharedDirector()->getRunningScene()) {
-                return scene->getChildByType<EndLevelLayer>(0);
+            if (replay.levelRevision != 0 && replay.levelRevision != session.levelRevision) {
+                return "The replay is for a different level version";
             }
-            return nullptr;
+            if (replay.levelFingerprint != 0 &&
+                !replay::ttrl::matchesLevelFingerprint(replay.levelFingerprint,
+                                                       session.levelData)) {
+                return "The replay does not match this level";
+            }
         }
-
-        std::optional<float> startPosOf(PlayLayer* layer) {
-            if (auto object = layer->m_startPosObject) {
-                return object->getPositionX();
-            }
-            return std::nullopt;
+        auto rate = replay.tps.normalized();
+        if (!rate || rate->denominator != 1 || rate->numerator < toasty::tps::Minimum ||
+            rate->numerator > toasty::tps::Maximum) {
+            return "The replay TPS is not supported";
         }
-
-        bool alignPlayback(Session& session, Replay const& replay, float currentStart) {
-            auto recordedStart = replay.startPos.value_or(0.f);
-            session.playbackHoldArm.reset();
-            session.playbackSeekTick = 0;
-            session.playbackSeekInput = 0;
-            session.playbackSeekFix = 0;
-            session.playbackSeekHeld = {};
-            session.playbackAlignedStart = currentStart;
-
-            if (currentStart > recordedStart + 1.f) {
-                auto fix = std::find_if(replay.frameFixes.begin(),
-                                        replay.frameFixes.end(),
-                                        [&](replay::FrameFix const& value) {
-                                            return value.player == replay::InputPlayer::Player1 &&
-                                                   value.x >= currentStart;
-                                        });
-                if (fix == replay.frameFixes.end()) {
-                    return false;
-                }
-                session.playbackSeekTick = fix->afterTick;
-                session.playbackSeekFix =
-                    static_cast<size_t>(std::distance(replay.frameFixes.begin(), fix));
-                session.playbackSeekInput = static_cast<size_t>(std::distance(
-                    replay.inputs.begin(),
-                    std::lower_bound(replay.inputs.begin(),
-                                     replay.inputs.end(),
-                                     session.playbackSeekTick,
-                                     [](replay::InputEvent const& input, uint64_t tick) {
-                                         return input.beforeTick < tick;
-                                     })));
-                for (size_t index = 0; index < session.playbackSeekInput; ++index) {
-                    auto const& input = replay.inputs[index];
-                    auto offset = input.player == replay::InputPlayer::Player2 ? 3u : 0u;
-                    session.playbackSeekHeld[offset + static_cast<size_t>(input.button) - 1] =
-                        input.pressed;
-                }
-            } else if (currentStart < recordedStart - 1.f) {
-                session.playbackHoldArm = recordedStart;
-            }
-            return true;
-        }
-
-        bool ignoreLevelChecks() {
-            return Mod::get()->getSettingValue<bool>("ignore-level-checks");
-        }
-
-        std::optional<std::string> validateReplay(Session const& session, Replay& replay) {
-            if (replay.mode == replay::PlayMode::Platformer && !session.platformer) {
-                return "The replay is for platformer mode";
-            }
-            if (replay.mode == replay::PlayMode::Normal && session.platformer) {
-                return "The replay is for normal mode";
-            }
-            if (!ignoreLevelChecks()) {
-                if (replay.levelId != 0 && session.levelId != 0 &&
-                    replay.levelId != session.levelId) {
-                    return "The replay is for a different level";
-                }
-                if (replay.levelRevision != 0 && replay.levelRevision != session.levelRevision) {
-                    return "The replay is for a different level version";
-                }
-                if (replay.levelFingerprint != 0 &&
-                    !replay::ttrl::matchesLevelFingerprint(replay.levelFingerprint,
-                                                           session.levelData)) {
-                    return "The replay does not match this level";
-                }
-            }
-            auto rate = replay.tps.normalized();
-            if (!rate || rate->denominator != 1 || rate->numerator < toasty::tps::Minimum ||
-                rate->numerator > toasty::tps::Maximum) {
-                return "The replay TPS is not supported";
-            }
-            replay.tps = *rate;
-            return std::nullopt;
-        }
-    } // namespace
+        replay.tps = *rate;
+        return std::nullopt;
+    }
 
     bool realignPlayback(PlayLayer* layer) {
         auto session = activeSession();
@@ -440,7 +438,7 @@ namespace toasty::engine {
     std::string const& selectedReplay() {
         return s_selectedReplay;
     }
-} // namespace toasty::engine
+}
 
 $on_mod(Loaded) {
     listenForSettingChanges<bool>("ignore-level-checks", [](bool value) {

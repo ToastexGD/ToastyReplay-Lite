@@ -2,11 +2,9 @@
 
 using namespace geode::prelude;
 
-namespace {
-    bool safeModeEnabled() {
-        return Mod::get()->getSavedValue<bool>("safe-mode", false);
-    }
-} // namespace
+static bool safeModeEnabled() {
+    return Mod::get()->getSavedValue<bool>("safe-mode", false);
+}
 
 class $modify(SafeModePlayLayer, PlayLayer) {
     void levelComplete() {

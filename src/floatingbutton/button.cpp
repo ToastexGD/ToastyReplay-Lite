@@ -37,12 +37,12 @@ namespace toasty::ui {
                 button->setVisible(menuScene(scene));
             }
         }
-    } // namespace detail
+    }
 
     void refreshFloatingButton() {
         detail::applyFloatingButton(CCDirector::get()->getRunningScene());
     }
-} // namespace toasty::ui
+}
 
 $on_mod(Loaded) {
     listenForSettingChanges<bool>("show-floating-button", [](bool value) {

@@ -27,4 +27,4 @@ namespace toasty::seed {
         layer->m_replayRandSeed = value;
         GameToolbox::fast_srand(value);
     }
-} // namespace toasty::seed
+}

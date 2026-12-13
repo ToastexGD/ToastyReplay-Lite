@@ -39,7 +39,7 @@ namespace toasty::stepper {
                 s_lastRepeat = s_heldSince;
             }
         }
-    } // namespace detail
+    }
 
     using namespace detail;
 
@@ -142,7 +142,7 @@ namespace toasty::stepper {
         return true;
     }
 
-} // namespace toasty::stepper
+}
 
 $on_mod(Loaded) {
     using namespace toasty::stepper::detail;

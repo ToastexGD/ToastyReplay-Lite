@@ -628,4 +628,4 @@ namespace toasty::replay::ttrl::codec {
         }
         return "The replay is invalid";
     }
-} // namespace toasty::replay::ttrl::codec
+}

@@ -62,4 +62,4 @@ namespace toasty::engine {
 
     void setSelectedReplay(std::string name);
     std::string const& selectedReplay();
-} // namespace toasty::engine
+}

@@ -20,4 +20,4 @@ namespace toasty::replay::ttrl {
     bool matchesLevelFingerprint(uint64_t expected, std::string_view levelData) {
         return expected != 0 && expected == fingerprintLevelData(levelData);
     }
-} // namespace toasty::replay::ttrl
+}

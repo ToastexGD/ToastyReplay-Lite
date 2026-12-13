@@ -62,4 +62,4 @@ namespace toasty::replay::ttrl {
     std::string displayName(geode::ZStringView fileName);
     geode::ZStringView errorMessage(StorageError error);
     std::string describe(StorageFailure const& failure);
-} // namespace toasty::replay::ttrl
+}

@@ -14,26 +14,24 @@
 
 using namespace geode::prelude;
 
-namespace {
-    bool s_enabled = false;
-    int64_t s_rate = toasty::tps::Vanilla;
-    std::optional<int64_t> s_replayRate;
+static bool s_enabled = false;
+static int64_t s_rate = toasty::tps::Vanilla;
+static std::optional<int64_t> s_replayRate;
 
-    int64_t boundedRate(int64_t value) {
-        return std::clamp<int64_t>(value, toasty::tps::Minimum, toasty::tps::Maximum);
-    }
+static int64_t boundedRate(int64_t value) {
+    return std::clamp<int64_t>(value, toasty::tps::Minimum, toasty::tps::Maximum);
+}
 
-    bool customTimingActive() {
-        return toasty::tps::patch::interceptsTicks();
-    }
+static bool customTimingActive() {
+    return toasty::tps::patch::interceptsTicks();
+}
 
-    int64_t activeRate() {
-        if (s_replayRate) {
-            return *s_replayRate;
-        }
-        return s_enabled ? s_rate : toasty::tps::Vanilla;
+static int64_t activeRate() {
+    if (s_replayRate) {
+        return *s_replayRate;
     }
-} // namespace
+    return s_enabled ? s_rate : toasty::tps::Vanilla;
+}
 
 namespace toasty::tps {
     bool available() {
@@ -103,7 +101,7 @@ namespace toasty::tps {
     std::string const& unavailableReason() {
         return patch::error();
     }
-} // namespace toasty::tps
+}
 
 class $modify(ToastyTpsGameLayer, GJBaseGameLayer) {
     struct Fields {

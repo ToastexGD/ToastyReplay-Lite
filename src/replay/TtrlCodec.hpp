@@ -49,4 +49,4 @@ namespace toasty::replay::ttrl::codec {
     EncodeResult encode(Replay const& replay);
     DecodeResult decode(geode::ByteSpan bytes);
     std::string_view errorMessage(CodecError error);
-} // namespace toasty::replay::ttrl::codec
+}

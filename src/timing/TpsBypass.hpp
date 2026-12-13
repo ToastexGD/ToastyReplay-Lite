@@ -17,4 +17,4 @@ namespace toasty::tps {
     bool beginReplayOverride(int64_t value);
     void endReplayOverride();
     std::string const& unavailableReason();
-} // namespace toasty::tps
+}

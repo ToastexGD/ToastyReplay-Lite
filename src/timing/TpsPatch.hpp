@@ -12,4 +12,4 @@ namespace toasty::tps::patch {
     bool setEnabled(bool enabled);
     void setExpected(uint32_t ticks);
     std::string const& error();
-} // namespace toasty::tps::patch
+}

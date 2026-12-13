@@ -8,47 +8,45 @@
 
 using namespace geode::prelude;
 
-namespace {
-    constexpr auto CbfModId = "syzzi.click_between_frames";
-    constexpr auto CbfDisableSetting = "soft-toggle";
-    constexpr auto CompatibilitySetting = "disable-input-precision";
-    constexpr auto StepsFlag = "restore-click-between-steps";
-    constexpr auto FramesFlag = "restore-click-between-frames";
+static constexpr auto CbfModId = "syzzi.click_between_frames";
+static constexpr auto CbfDisableSetting = "soft-toggle";
+static constexpr auto CompatibilitySetting = "disable-input-precision";
+static constexpr auto StepsFlag = "restore-click-between-steps";
+static constexpr auto FramesFlag = "restore-click-between-frames";
 
-    bool s_active = false;
-    bool s_restoreSteps = false;
-    bool s_restoreFrames = false;
+static bool s_active = false;
+static bool s_restoreSteps = false;
+static bool s_restoreFrames = false;
 
-    void setClickBetweenSteps(bool value) {
-        auto manager = GameManager::get();
-        if (!manager) {
-            return;
-        }
-        manager->setGameVariable(GameVar::ClickBetweenSteps, value);
-        if (auto layer = PlayLayer::get()) {
-            layer->m_clickBetweenSteps = value;
-        }
+static void setClickBetweenSteps(bool value) {
+    auto manager = GameManager::get();
+    if (!manager) {
+        return;
     }
-
-    void setClickBetweenFramesOff(bool value) {
-        if (auto cbf = Loader::get()->getLoadedMod(CbfModId)) {
-            cbf->setSettingValue<bool>(CbfDisableSetting, value);
-        }
+    manager->setGameVariable(GameVar::ClickBetweenSteps, value);
+    if (auto layer = PlayLayer::get()) {
+        layer->m_clickBetweenSteps = value;
     }
+}
 
-    void rememberSession() {
-        Mod::get()->setSavedValue<bool>(StepsFlag, s_restoreSteps);
-        Mod::get()->setSavedValue<bool>(FramesFlag, s_restoreFrames);
-        if (auto saved = Mod::get()->saveData(); !saved) {
-            log::warn("could not save the input precision flags: {}", saved.unwrapErr());
-        }
+static void setClickBetweenFramesOff(bool value) {
+    if (auto cbf = Loader::get()->getLoadedMod(CbfModId)) {
+        cbf->setSettingValue<bool>(CbfDisableSetting, value);
     }
+}
 
-    void forgetSession() {
-        Mod::get()->setSavedValue<bool>(StepsFlag, false);
-        Mod::get()->setSavedValue<bool>(FramesFlag, false);
+static void rememberSession() {
+    Mod::get()->setSavedValue<bool>(StepsFlag, s_restoreSteps);
+    Mod::get()->setSavedValue<bool>(FramesFlag, s_restoreFrames);
+    if (auto saved = Mod::get()->saveData(); !saved) {
+        log::warn("could not save the input precision flags: {}", saved.unwrapErr());
     }
-} // namespace
+}
+
+static void forgetSession() {
+    Mod::get()->setSavedValue<bool>(StepsFlag, false);
+    Mod::get()->setSavedValue<bool>(FramesFlag, false);
+}
 
 namespace toasty::compat {
     void beginSession() {
@@ -107,7 +105,7 @@ namespace toasty::compat {
 
         forgetSession();
     }
-} // namespace toasty::compat
+}
 
 $on_game(Loaded) {
     if (Mod::get()->getSavedValue<bool>(StepsFlag, false)) {

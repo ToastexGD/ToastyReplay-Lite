@@ -10,30 +10,28 @@
 
 using namespace geode::prelude;
 
-namespace {
-    bool s_enabled = false;
-    double s_rate = toasty::speedhack::Default;
-    bool s_gameLoaded = false;
+static bool s_enabled = false;
+static double s_rate = toasty::speedhack::Default;
+static bool s_gameLoaded = false;
 
-    double boundedRate(double value) {
-        if (!std::isfinite(value)) {
-            return toasty::speedhack::Default;
-        }
-        return std::clamp(value, toasty::speedhack::Minimum, toasty::speedhack::Maximum);
+static double boundedRate(double value) {
+    if (!std::isfinite(value)) {
+        return toasty::speedhack::Default;
     }
+    return std::clamp(value, toasty::speedhack::Minimum, toasty::speedhack::Maximum);
+}
 
-    void applySpeed() {
-        if (!s_gameLoaded) {
-            return;
-        }
-        if (auto director = CCDirector::sharedDirector()) {
-            if (auto scheduler = director->getScheduler()) {
-                scheduler->setTimeScale(
-                    static_cast<float>(s_enabled ? s_rate : toasty::speedhack::Default));
-            }
-        }
-        toasty::speedhack::syncAudio();
+static void applySpeed() {
+    if (!s_gameLoaded) {
+        return;
     }
+    if (auto director = CCDirector::sharedDirector()) {
+        if (auto scheduler = director->getScheduler()) {
+            scheduler->setTimeScale(
+                static_cast<float>(s_enabled ? s_rate : toasty::speedhack::Default));
+        }
+    }
+    toasty::speedhack::syncAudio();
 }
 
 namespace toasty::speedhack {

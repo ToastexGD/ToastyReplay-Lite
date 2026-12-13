@@ -426,4 +426,4 @@ namespace toasty::replay::ttrl {
         }
         return msg.str();
     }
-} // namespace toasty::replay::ttrl
+}

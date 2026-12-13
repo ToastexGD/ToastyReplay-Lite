@@ -24,137 +24,135 @@ using toasty::replay::FrameFix;
 using toasty::replay::InputButton;
 using toasty::replay::InputPlayer;
 
-namespace {
-    bool s_frameFixes = true;
+static bool s_frameFixes = true;
 
-    size_t heldIndex(InputButton button, InputPlayer player) {
-        auto playerOffset = player == InputPlayer::Player2 ? 3 : 0;
-        return playerOffset + static_cast<size_t>(button) - 1;
+static size_t heldIndex(InputButton button, InputPlayer player) {
+    auto playerOffset = player == InputPlayer::Player2 ? 3 : 0;
+    return playerOffset + static_cast<size_t>(button) - 1;
+}
+
+static void rewind(Session& session) {
+    auto seeking = session.mode == Mode::Play;
+    session.tick = seeking ? session.playbackSeekTick : 0;
+    session.nextInput = seeking ? session.playbackSeekInput : 0;
+    session.nextFix = seeking ? session.playbackSeekFix : 0;
+    if (seeking) {
+        session.heldInputs = session.playbackSeekHeld;
+        session.pendingHeld = true;
+    } else {
+        session.heldInputs.fill(false);
+    }
+    session.playbackHold = session.playbackHoldArm;
+    if (session.mode != Mode::Play) {
+        session.recording.inputs.clear();
+        session.recording.frameFixes.clear();
+        session.frameFixLimit = false;
+    }
+}
+
+static void applyFix(PlayLayer* layer, FrameFix const& fix) {
+    if (fix.player == InputPlayer::Player2 && !layer->m_gameState.m_isDualMode) {
+        return;
+    }
+    auto player = fix.player == InputPlayer::Player2 ? layer->m_player2 : layer->m_player1;
+    if (!player) {
+        return;
+    }
+    player->setPosition({fix.x, fix.y});
+    player->setRotation(fix.rotation);
+    player->m_yVelocity = fix.verticalVelocity;
+}
+
+static void applyFixState(PlayLayer* layer, FrameFix const& fix) {
+    auto player = fix.player == InputPlayer::Player2 ? layer->m_player2 : layer->m_player1;
+    if (!player) {
+        return;
+    }
+    auto has = [&](toasty::replay::PlayerState bit) {
+        return (fix.state & static_cast<uint16_t>(bit)) != 0;
+    };
+    if (player->m_isShip != has(toasty::replay::PlayerState::Ship)) {
+        player->toggleFlyMode(has(toasty::replay::PlayerState::Ship), true);
+    }
+    if (player->m_isBird != has(toasty::replay::PlayerState::Bird)) {
+        player->toggleBirdMode(has(toasty::replay::PlayerState::Bird), true);
+    }
+    if (player->m_isBall != has(toasty::replay::PlayerState::Ball)) {
+        player->toggleRollMode(has(toasty::replay::PlayerState::Ball), true);
+    }
+    if (player->m_isDart != has(toasty::replay::PlayerState::Dart)) {
+        player->toggleDartMode(has(toasty::replay::PlayerState::Dart), true);
+    }
+    if (player->m_isRobot != has(toasty::replay::PlayerState::Robot)) {
+        player->toggleRobotMode(has(toasty::replay::PlayerState::Robot), true);
+    }
+    if (player->m_isSpider != has(toasty::replay::PlayerState::Spider)) {
+        player->toggleSpiderMode(has(toasty::replay::PlayerState::Spider), true);
+    }
+    if (player->m_isSwing != has(toasty::replay::PlayerState::Swing)) {
+        player->toggleSwingMode(has(toasty::replay::PlayerState::Swing), true);
     }
 
-    void rewind(Session& session) {
-        auto seeking = session.mode == Mode::Play;
-        session.tick = seeking ? session.playbackSeekTick : 0;
-        session.nextInput = seeking ? session.playbackSeekInput : 0;
-        session.nextFix = seeking ? session.playbackSeekFix : 0;
-        if (seeking) {
-            session.heldInputs = session.playbackSeekHeld;
-            session.pendingHeld = true;
-        } else {
-            session.heldInputs.fill(false);
-        }
-        session.playbackHold = session.playbackHoldArm;
-        if (session.mode != Mode::Play) {
-            session.recording.inputs.clear();
-            session.recording.frameFixes.clear();
-            session.frameFixLimit = false;
-        }
+    auto upsideDown = has(toasty::replay::PlayerState::UpsideDown);
+    if (player->m_isUpsideDown != upsideDown) {
+        player->flipGravity(upsideDown, true);
     }
+    player->m_isSideways = has(toasty::replay::PlayerState::Sideways);
+    player->m_vehicleSize = fix.vehicleSize;
+    player->m_playerSpeed = fix.playerSpeed;
+    player->m_gravityMod = fix.gravityMod;
+    player->updatePlayerScale();
+}
 
-    void applyFix(PlayLayer* layer, FrameFix const& fix) {
-        if (fix.player == InputPlayer::Player2 && !layer->m_gameState.m_isDualMode) {
-            return;
-        }
-        auto player = fix.player == InputPlayer::Player2 ? layer->m_player2 : layer->m_player1;
-        if (!player) {
-            return;
-        }
-        player->setPosition({fix.x, fix.y});
-        player->setRotation(fix.rotation);
-        player->m_yVelocity = fix.verticalVelocity;
+static void captureFix(Session& session, PlayerObject* player, InputPlayer inputPlayer) {
+    if (!player) {
+        return;
     }
-
-    void applyFixState(PlayLayer* layer, FrameFix const& fix) {
-        auto player = fix.player == InputPlayer::Player2 ? layer->m_player2 : layer->m_player1;
-        if (!player) {
-            return;
+    if (session.recording.frameFixes.size() >=
+        toasty::replay::ttrl::codec::MaximumFrameFixes) {
+        if (session.mode == Mode::Record && !session.frameFixLimit) {
+            session.frameFixLimit = true;
+            toasty::notifications::show("Recording stopped, the macro is full",
+                                        NotificationIcon::Warning);
+            queueInMainThread([] { toasty::engine::stopRecording(true); });
         }
-        auto has = [&](toasty::replay::PlayerState bit) {
-            return (fix.state & static_cast<uint16_t>(bit)) != 0;
-        };
-        if (player->m_isShip != has(toasty::replay::PlayerState::Ship)) {
-            player->toggleFlyMode(has(toasty::replay::PlayerState::Ship), true);
-        }
-        if (player->m_isBird != has(toasty::replay::PlayerState::Bird)) {
-            player->toggleBirdMode(has(toasty::replay::PlayerState::Bird), true);
-        }
-        if (player->m_isBall != has(toasty::replay::PlayerState::Ball)) {
-            player->toggleRollMode(has(toasty::replay::PlayerState::Ball), true);
-        }
-        if (player->m_isDart != has(toasty::replay::PlayerState::Dart)) {
-            player->toggleDartMode(has(toasty::replay::PlayerState::Dart), true);
-        }
-        if (player->m_isRobot != has(toasty::replay::PlayerState::Robot)) {
-            player->toggleRobotMode(has(toasty::replay::PlayerState::Robot), true);
-        }
-        if (player->m_isSpider != has(toasty::replay::PlayerState::Spider)) {
-            player->toggleSpiderMode(has(toasty::replay::PlayerState::Spider), true);
-        }
-        if (player->m_isSwing != has(toasty::replay::PlayerState::Swing)) {
-            player->toggleSwingMode(has(toasty::replay::PlayerState::Swing), true);
-        }
-
-        auto upsideDown = has(toasty::replay::PlayerState::UpsideDown);
-        if (player->m_isUpsideDown != upsideDown) {
-            player->flipGravity(upsideDown, true);
-        }
-        player->m_isSideways = has(toasty::replay::PlayerState::Sideways);
-        player->m_vehicleSize = fix.vehicleSize;
-        player->m_playerSpeed = fix.playerSpeed;
-        player->m_gravityMod = fix.gravityMod;
-        player->updatePlayerScale();
+        return;
     }
-
-    void captureFix(Session& session, PlayerObject* player, InputPlayer inputPlayer) {
-        if (!player) {
-            return;
+    uint16_t state = 0;
+    auto set = [&](bool on, toasty::replay::PlayerState bit) {
+        if (on) {
+            state |= static_cast<uint16_t>(bit);
         }
-        if (session.recording.frameFixes.size() >=
-            toasty::replay::ttrl::codec::MaximumFrameFixes) {
-            if (session.mode == Mode::Record && !session.frameFixLimit) {
-                session.frameFixLimit = true;
-                toasty::notifications::show("Recording stopped, the macro is full",
-                                            NotificationIcon::Warning);
-                queueInMainThread([] { toasty::engine::stopRecording(true); });
-            }
-            return;
-        }
-        uint16_t state = 0;
-        auto set = [&](bool on, toasty::replay::PlayerState bit) {
-            if (on) {
-                state |= static_cast<uint16_t>(bit);
-            }
-        };
-        set(player->m_isShip, toasty::replay::PlayerState::Ship);
-        set(player->m_isBird, toasty::replay::PlayerState::Bird);
-        set(player->m_isBall, toasty::replay::PlayerState::Ball);
-        set(player->m_isDart, toasty::replay::PlayerState::Dart);
-        set(player->m_isRobot, toasty::replay::PlayerState::Robot);
-        set(player->m_isSpider, toasty::replay::PlayerState::Spider);
-        set(player->m_isSwing, toasty::replay::PlayerState::Swing);
-        set(player->m_isUpsideDown, toasty::replay::PlayerState::UpsideDown);
-        set(player->m_isSideways, toasty::replay::PlayerState::Sideways);
+    };
+    set(player->m_isShip, toasty::replay::PlayerState::Ship);
+    set(player->m_isBird, toasty::replay::PlayerState::Bird);
+    set(player->m_isBall, toasty::replay::PlayerState::Ball);
+    set(player->m_isDart, toasty::replay::PlayerState::Dart);
+    set(player->m_isRobot, toasty::replay::PlayerState::Robot);
+    set(player->m_isSpider, toasty::replay::PlayerState::Spider);
+    set(player->m_isSwing, toasty::replay::PlayerState::Swing);
+    set(player->m_isUpsideDown, toasty::replay::PlayerState::UpsideDown);
+    set(player->m_isSideways, toasty::replay::PlayerState::Sideways);
 
-        session.recording.frameFixes.push_back({.afterTick = session.tick,
-                                                .player = inputPlayer,
-                                                .x = player->getPositionX(),
-                                                .y = player->getPositionY(),
-                                                .rotation = player->getRotation(),
-                                                .verticalVelocity = player->m_yVelocity,
-                                                .state = state,
-                                                .vehicleSize = player->m_vehicleSize,
-                                                .playerSpeed = player->m_playerSpeed,
-                                                .gravityMod = player->m_gravityMod});
+    session.recording.frameFixes.push_back({.afterTick = session.tick,
+                                            .player = inputPlayer,
+                                            .x = player->getPositionX(),
+                                            .y = player->getPositionY(),
+                                            .rotation = player->getRotation(),
+                                            .verticalVelocity = player->m_yVelocity,
+                                            .state = state,
+                                            .vehicleSize = player->m_vehicleSize,
+                                            .playerSpeed = player->m_playerSpeed,
+                                            .gravityMod = player->m_gravityMod});
+}
+
+static void applySessionSeed(Session const& session, GJBaseGameLayer* layer) {
+    if (session.mode == Mode::Record && session.recording.seed) {
+        toasty::seed::apply(layer, *session.recording.seed);
+    } else if (session.mode == Mode::Play && session.playback && session.playback->seed) {
+        toasty::seed::apply(layer, *session.playback->seed);
     }
-
-    void applySessionSeed(Session const& session, GJBaseGameLayer* layer) {
-        if (session.mode == Mode::Record && session.recording.seed) {
-            toasty::seed::apply(layer, *session.recording.seed);
-        } else if (session.mode == Mode::Play && session.playback && session.playback->seed) {
-            toasty::seed::apply(layer, *session.playback->seed);
-        }
-    }
-} // namespace
+}
 
 class $modify(ToastyReplayGameLayer, GJBaseGameLayer) {
     void handleButton(bool down, int button, bool isPlayer1) {
@@ -573,7 +571,7 @@ namespace toasty::engine {
         return static_cast<ToastyReplayPlayLayer*>(layer)->replaySession();
     }
 
-} // namespace toasty::engine
+}
 
 #ifdef GEODE_IS_WINDOWS
 $on_mod(Loaded) {

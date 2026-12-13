@@ -15,4 +15,4 @@ namespace toasty::stepper {
     void setKeyHeld(bool held);
     void setButtonHeld(bool held);
     bool takeStep();
-} // namespace toasty::stepper
+}
